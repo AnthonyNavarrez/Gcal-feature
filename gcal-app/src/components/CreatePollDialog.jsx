@@ -120,6 +120,7 @@ const GROUP_OPTIONS = ['Product Space Fellows', 'cs33 pod', 'Besties']
 export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGroups = [] }) {
   const [pos, setPos] = useState({ x: (1911 - 1048.658) / 2, y: 125 })
   const [timeFrameOpen, setTimeFrameOpen] = useState(false)
+  const [timeFrameVisited, setTimeFrameVisited] = useState(false)
   const [guestsOpen, setGuestsOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [titleFocused, setTitleFocused] = useState(false)
@@ -141,6 +142,8 @@ export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGr
   const [enableNotifications, setEnableNotifications] = useState(true)
   const [suggestions, setSuggestions] = useState('3 suggestions')
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
+  const [suggestionsDropPos, setSuggestionsDropPos] = useState({ left: 0, top: 0 })
+  const suggestionsBtnRef = useRef(null)
   const [groupDropOpen, setGroupDropOpen] = useState(false)
   const [groupDropPos, setGroupDropPos] = useState({ left: 0, top: 0 })
   const [votingDate, setVotingDate] = useState(new Date(2026, 10, 8))
@@ -313,8 +316,8 @@ export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGr
       <div className={styles.backdrop} onClick={() => { if (openPicker) setOpenPicker(null); else if (groupDropOpen) setGroupDropOpen(false); else onClose() }} />
 
       {/* Close layer for all dropdowns */}
-      {(openPicker || durationOpen || votingDatePickerOpen || votingTimePickerOpen) && (
-        <div style={{ position:'fixed', inset:0, zIndex:149 }} onClick={() => { setOpenPicker(null); setDurationOpen(false); setVotingDatePickerOpen(false); setVotingTimePickerOpen(false) }} />
+      {(openPicker || durationOpen || votingDatePickerOpen || votingTimePickerOpen || suggestionsOpen) && (
+        <div style={{ position:'fixed', inset:0, zIndex:149 }} onClick={() => { setOpenPicker(null); setDurationOpen(false); setVotingDatePickerOpen(false); setVotingTimePickerOpen(false); setSuggestionsOpen(false) }} />
       )}
 
       {/* Duration dropdown */}
@@ -413,6 +416,35 @@ export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGr
         </div>
       )}
 
+      {suggestionsOpen && (
+        <div style={{
+          position:'fixed', left: suggestionsDropPos.left, top: suggestionsDropPos.top,
+          width:'185px', background:'#ffffff', borderRadius:'8px', border:'1px solid #dadce0',
+          boxShadow:'0 6px 24px rgba(0,0,0,0.18)', zIndex:200,
+          fontFamily:"'Google Sans','Arimo',sans-serif", overflow:'hidden',
+        }} onClick={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}>
+          <div style={{ padding:'8px 0' }}>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map(n => {
+              const label = `${n} suggestion${n === 1 ? '' : 's'}`
+              const selected = suggestions === label
+              return (
+                <div key={n}
+                  onClick={() => { setSuggestions(label); setSuggestionsOpen(false) }}
+                  style={{
+                    padding:'12px 20px', cursor:'pointer', fontSize:'19px',
+                    color: selected ? '#1a73e8' : '#202124',
+                    background: selected ? '#e8f0fe' : 'transparent',
+                    fontFamily:"'Google Sans','Arimo',sans-serif",
+                  }}
+                  onMouseEnter={e => { if (!selected) e.currentTarget.style.background='#f1f3f4' }}
+                  onMouseLeave={e => { if (!selected) e.currentTarget.style.background='transparent' }}
+                >{label}</div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <div
         className={styles.dialog}
         style={{ left: pos.x, top: pos.y, height: dialogHeight }}
@@ -492,7 +524,7 @@ export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGr
             onMouseEnter={e => { if (!timeFrameOpen) e.currentTarget.style.background='#DEE3EA' }}
             onMouseLeave={e => { if (!timeFrameOpen) e.currentTarget.style.background='transparent' }}
             style={{ display:'flex', gap:'25px', alignItems: timeFrameOpen ? 'flex-start' : 'center', borderRadius:'10px', padding:'13px 16px', margin:'-13px -16px', cursor:'pointer', background: timeFrameOpen ? '#F1F4F9' : 'transparent' }}
-            onMouseDown={e => { if (!timeFrameOpen) { e.stopPropagation(); setTimeFrameOpen(true); setVotingOpen(false); setGuestsOpen(false) } }}>
+            onMouseDown={e => { if (!timeFrameOpen) { e.stopPropagation(); setTimeFrameOpen(true); setTimeFrameVisited(true); setVotingOpen(false); setGuestsOpen(false) } }}>
             <img src="/assets/event-time.svg" alt=""
               style={{ width:'31.025px', height:'31.025px', flexShrink:0, cursor:'pointer', marginTop: timeFrameOpen ? '4px' : '0' }} />
 
@@ -567,7 +599,9 @@ export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGr
             ) : (
               <span style={{ color:'#444746', fontSize:'21.304px', fontFamily:"'Google Sans','Arimo',sans-serif",
                 whiteSpace:'nowrap', cursor:'pointer', lineHeight:'39.269px' }}>
-                Time Frame
+                {timeFrameVisited
+                  ? `${startDate.toLocaleDateString('en-US', { month:'short', day:'numeric' })} - ${endDate.toLocaleDateString('en-US', { month:'short', day:'numeric' })}`
+                  : 'Time Frame'}
               </span>
             )}
           </div>
@@ -647,13 +681,23 @@ export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGr
 
                 {/* Row 2: suggestions dropdown, enable notifications */}
                 <div style={{ display:'flex', gap:'28px', alignItems:'center' }}>
-                  <div style={{
-                    background:'#DEE3EA', height:'50px', width:'185px', borderRadius:'3.746px',
+                  <div ref={suggestionsBtnRef} style={{
+                    background: suggestionsOpen ? '#e8f0fe' : '#DEE3EA', height:'50px', width:'185px', borderRadius:'3.746px',
                     display:'inline-flex', alignItems:'center', justifyContent:'center',
                     gap:'10px', cursor:'pointer',
+                    outline: suggestionsOpen ? '2px solid #1a73e8' : 'none',
                   }}
-                    onMouseEnter={e => e.currentTarget.style.background='#C0C4CA'}
-                    onMouseLeave={e => e.currentTarget.style.background='#DEE3EA'}>
+                    onMouseEnter={e => { if (!suggestionsOpen) e.currentTarget.style.background='#C0C4CA' }}
+                    onMouseLeave={e => { if (!suggestionsOpen) e.currentTarget.style.background=suggestionsOpen?'#e8f0fe':'#DEE3EA' }}
+                    onClick={e => {
+                      e.stopPropagation()
+                      if (suggestionsOpen) { setSuggestionsOpen(false); return }
+                      if (suggestionsBtnRef.current) {
+                        const r = suggestionsBtnRef.current.getBoundingClientRect()
+                        setSuggestionsDropPos({ left: r.left, top: r.bottom + 4 })
+                      }
+                      setSuggestionsOpen(true)
+                    }}>
                     <span style={{ color:'#444746', fontSize:'19.854px', fontFamily:"'Google Sans','Arimo',sans-serif", whiteSpace:'nowrap' }}>{suggestions}</span>
                     <img src="/assets/dropdown-arrow.svg" alt="" style={{ width:'13.111px', height:'7.492px', flexShrink:0 }} />
                   </div>
@@ -810,10 +854,31 @@ export default function CreatePollDialog({ onClose, onCustomize, onSave, addedGr
                 )}
               </div>
             ) : (
-              <span style={{ color:'#444746', fontSize:'21.304px', fontFamily:"'Google Sans','Arimo',sans-serif",
-                whiteSpace:'nowrap', cursor:'pointer', lineHeight:'31.025px' }}>
-                Add guests
-              </span>
+              (guests.length > 0 || selectedGroups.size > 0) ? (
+                <div style={{ display:'flex', flexWrap:'wrap', gap:'8px', alignItems:'center' }}>
+                  {guests.map(g => (
+                    <div key={g} style={{
+                      background:'#e8eaed', borderRadius:'20px',
+                      padding:'5px 14px', display:'inline-flex', alignItems:'center',
+                    }}>
+                      <span style={{ color:'#444746', fontSize:'17px', fontFamily:"'Google Sans','Arimo',sans-serif", whiteSpace:'nowrap' }}>{g}</span>
+                    </div>
+                  ))}
+                  {[...selectedGroups].map(g => (
+                    <div key={g} style={{
+                      background:'#e8eaed', borderRadius:'20px',
+                      padding:'5px 14px', display:'inline-flex', alignItems:'center',
+                    }}>
+                      <span style={{ color:'#444746', fontSize:'17px', fontFamily:"'Google Sans','Arimo',sans-serif", whiteSpace:'nowrap' }}>{g}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <span style={{ color:'#444746', fontSize:'21.304px', fontFamily:"'Google Sans','Arimo',sans-serif",
+                  whiteSpace:'nowrap', cursor:'pointer', lineHeight:'31.025px' }}>
+                  Add guests
+                </span>
+              )
             )}
           </div>
 

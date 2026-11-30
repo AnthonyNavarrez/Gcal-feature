@@ -243,6 +243,9 @@ export default function DefaultScreen() {
   const [hoveredSlot, setHoveredSlot] = useState(null)
   const [hoveredPoll, setHoveredPoll] = useState(null)
   const [pendingEventPopup, setPendingEventPopup] = useState(null)
+  const [popupChecked, setPopupChecked] = useState(new Set())
+  const [finalizeSelectedIdx, setFinalizeSelectedIdx] = useState(null)
+  const [finalizedPolls, setFinalizedPolls] = useState(new Map())
   const [editingOptionIdx, setEditingOptionIdx] = useState(null)
   const [editDate, setEditDate] = useState(new Date(2026,10,9))
   const [editStartTime, setEditStartTime] = useState('12:00pm')
@@ -786,20 +789,22 @@ export default function DefaultScreen() {
               const width = nX(DIVIDERS[colIdx+1]) - nX(DIVIDERS[colIdx]) - GAP * 2
               const poll = createdPolls.find(p => p.title === evt.title)
               const isActive = pendingEventPopup?.poll?.title === evt.title && pendingEventPopup?.colIdx === colIdx
+              const isFinalized = !!evt.finalized
               return (
-                <div key={i} onClick={() => poll && setPendingEventPopup({ poll, colIdx })} style={{
+                <div key={i} onClick={() => { if (poll && !isFinalized) { setPendingEventPopup({ poll, colIdx }); setPopupChecked(new Set(poll.savedChecked || [])); setFinalizeSelectedIdx(null) } }} style={{
                   position:'absolute', left:`${left}px`, top:`${s}px`,
                   width:`${width}px`, height:`${e - s}px`,
-                  background:'#f1f3f4', border:'1.5px dashed #aecbfa',
+                  background: isFinalized ? '#1a73e8' : '#f1f3f4',
+                  border: isFinalized ? 'none' : '1.5px dashed #aecbfa',
                   borderRadius:'7.465px', boxSizing:'border-box', overflow:'hidden',
-                  cursor: poll ? 'pointer' : 'default',
+                  cursor: poll && !isFinalized ? 'pointer' : 'default',
                   boxShadow: isActive ? '0 4px 14px rgba(0,0,0,0.18)' : 'none',
                 }}>
                   <div style={{position:'absolute',left:'7.46px',top:'3.73px',fontFamily:"'Google Sans','Arimo',sans-serif",whiteSpace:'nowrap'}}>
-                    <p style={{margin:0,lineHeight:'20.528px',fontWeight:400,fontSize:'19px',color:'#bababa',overflow:'hidden',textOverflow:'ellipsis',maxWidth:`${width - 20}px`}}>
+                    <p style={{margin:0,lineHeight:'20.528px',fontWeight:400,fontSize:'19px',color: isFinalized ? '#fff' : '#bababa',overflow:'hidden',textOverflow:'ellipsis',maxWidth:`${width - 20}px`}}>
                       {evt.title || 'Untitled'}
                     </p>
-                    <p style={{margin:0,lineHeight:'20.528px',fontWeight:400,fontSize:'19px',color:'#bababa'}}>
+                    <p style={{margin:0,lineHeight:'20.528px',fontWeight:400,fontSize:'19px',color: isFinalized ? '#fff' : '#bababa'}}>
                       {evt.time}
                     </p>
                   </div>
@@ -1118,8 +1123,7 @@ export default function DefaultScreen() {
                 <span style={{position:'absolute',left:'80px',top:'26px',color:'#1a73e8',
                   fontSize:'20px',fontFamily:"'Google Sans','Arimo',sans-serif",cursor:'pointer'}}>Edit</span>
                 <div onClick={() => {
-                  const checked = (savedPoll.options || []).filter((_, i) => checkedTimeOptions.has(i))
-                  setCalendarPollEvents(p => [...p.filter(evt => evt.title !== savedPoll.title), ...checked.map(opt => ({ ...opt, title: savedPoll.title }))])
+                  setCalendarPollEvents(p => [...p.filter(evt => evt.title !== savedPoll.title), ...(savedPoll.options || []).map(opt => ({ ...opt, title: savedPoll.title }))])
                   const pollWithVotes = { ...savedPoll, savedChecked: [...checkedTimeOptions] }
                   setCreatedPolls(p => { const idx = p.findIndex(x => x.title === savedPoll.title); return idx >= 0 ? p.map((x,i) => i===idx ? pollWithVotes : x) : [...p, pollWithVotes] })
                   setSavedPoll(null); setPollListOpen(true)
@@ -1287,8 +1291,16 @@ export default function DefaultScreen() {
       {pendingEventPopup && (() => {
         const { poll, colIdx: evtColIdx } = pendingEventPopup
         const opts = poll.options || []
-        const checked = new Set(poll.savedChecked || [])
-        const popW = 620, popH = 220 + opts.length * 110 + Math.max(0, opts.length - 1) * 35 + 70
+        const checked = popupChecked
+        const toggleOption = (i) => {
+          const next = new Set(popupChecked)
+          if (next.has(i)) next.delete(i); else next.add(i)
+          setPopupChecked(next)
+          const updatedPoll = { ...poll, savedChecked: [...next] }
+          setCreatedPolls(p => { const idx = p.findIndex(x => x.title === poll.title); return idx >= 0 ? p.map((x,j) => j===idx ? updatedPoll : x) : p })
+          setPendingEventPopup(prev => prev ? { ...prev, poll: updatedPoll } : null)
+        }
+        const popW = 620, popH = 220 + opts.length * 110 + Math.max(0, opts.length - 1) * 35 + 70 + 80
         const weekCalLeft = pollOpen ? 381.3 : 380.71
         const cardRight = weekCalLeft + nX(DIVIDERS[evtColIdx + 1])
         const spaceRight = 1911 - cardRight - 20
@@ -1349,7 +1361,14 @@ export default function DefaultScreen() {
               {/* Options */}
               <div style={{position:'absolute',left:'62px',top:'220px',display:'flex',flexDirection:'column',gap:'35px',width:'500px'}}>
                 {opts.map((opt, i) => (
-                  <div key={i} style={{display:'flex',gap:'43px',alignItems:'center',width:'100%'}}>
+                  <div key={i} onClick={() => setFinalizeSelectedIdx(i === finalizeSelectedIdx ? null : i)}
+                    style={{display:'flex',gap:'43px',alignItems:'center',width:'100%',
+                      borderRadius:'12px', padding:'8px', margin:'-8px', boxSizing:'border-box', cursor:'pointer',
+                      background: finalizeSelectedIdx === i ? '#e8f0fe' : 'transparent',
+                      outline: finalizeSelectedIdx === i ? '2px solid #1a73e8' : 'none',
+                    }}
+                    onMouseEnter={e => { if (finalizeSelectedIdx !== i) e.currentTarget.style.background='#f1f3f4' }}
+                    onMouseLeave={e => { if (finalizeSelectedIdx !== i) e.currentTarget.style.background='transparent' }}>
                     {/* Left: checkbox + date/time + available */}
                     <div style={{display:'flex',flexDirection:'column',gap:'8px',width:'253px',flexShrink:0}}>
                       {editingOptionIdx === i ? (
@@ -1414,12 +1433,13 @@ export default function DefaultScreen() {
                       ) : (
                         <>
                           <div style={{display:'flex',gap:'15px',alignItems:'center'}}>
-                            <div style={{
+                            <div onClick={e => { e.stopPropagation(); toggleOption(i) }} style={{
                               width:'26.916px',height:'26.916px',flexShrink:0,boxSizing:'border-box',
                               border: checked.has(i) ? 'none' : '1.495px solid #5f6368',
                               borderRadius:'1.495px',
                               background: checked.has(i) ? '#1a73e8' : 'transparent',
                               display:'flex',alignItems:'center',justifyContent:'center',
+                              cursor:'pointer',
                             }}>
                               {checked.has(i) && (
                                 <svg width="15" height="12" viewBox="0 0 15 12" fill="none">
@@ -1471,6 +1491,31 @@ export default function DefaultScreen() {
                     })()}
                   </div>
                 ))}
+              </div>
+
+              {/* Finalize button */}
+              <div style={{position:'absolute', bottom:'30px', right:'40px'}}>
+                <div
+                  onClick={() => {
+                    if (finalizeSelectedIdx === null) return
+                    const finalOpt = opts[finalizeSelectedIdx]
+                    setCalendarPollEvents(p => [
+                      ...p.filter(evt => evt.title !== poll.title),
+                      { ...finalOpt, title: poll.title, finalized: true },
+                    ])
+                    setFinalizedPolls(prev => { const n = new Map(prev); n.set(poll.title, finalizeSelectedIdx); return n })
+                    setPendingEventPopup(null)
+                    setFinalizeSelectedIdx(null)
+                  }}
+                  style={{
+                    height:'46px', padding:'0 28px', borderRadius:'24px', display:'flex', alignItems:'center', justifyContent:'center',
+                    background: finalizeSelectedIdx !== null ? '#1a73e8' : '#dadce0',
+                    cursor: finalizeSelectedIdx !== null ? 'pointer' : 'not-allowed',
+                    transition: 'background 0.15s',
+                  }}
+                >
+                  <span style={{color: finalizeSelectedIdx !== null ? '#fff' : '#80868b', fontSize:'18px', fontFamily:"'Google Sans','Arimo',sans-serif", fontWeight:500}}>Finalize</span>
+                </div>
               </div>
             </div>
           </>
