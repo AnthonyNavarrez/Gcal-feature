@@ -247,6 +247,7 @@ export default function DefaultScreen() {
   const [finalizeSelectedIdx, setFinalizeSelectedIdx] = useState(null)
   const [finalizedPolls, setFinalizedPolls] = useState(new Map())
   const [editingOptionIdx, setEditingOptionIdx] = useState(null)
+  const [addingCustomTime, setAddingCustomTime] = useState(false)
   const [editDate, setEditDate] = useState(new Date(2026,10,9))
   const [editStartTime, setEditStartTime] = useState('12:00pm')
   const [editEndTime, setEditEndTime] = useState('1:00pm')
@@ -1099,6 +1100,7 @@ export default function DefaultScreen() {
                               setEditStartTime(parsed.start)
                               setEditEndTime(parsed.end)
                               setEditingOptionIdx(i)
+                              setAddingCustomTime(false)
                               setEditDateOpen(false); setEditStartOpen(false); setEditEndOpen(false)
                             }}
                             style={{position:'relative',width:'28px',height:'28px',flexShrink:0,cursor:'pointer'}}>
@@ -1112,11 +1114,103 @@ export default function DefaultScreen() {
                     </div>
                   </div>
                 )})}
-              </div>
-              {/* Add custom time button */}
-              <div style={{position:'absolute',left:'38px',top:'580px',display:'flex',gap:'8px',alignItems:'center',cursor:'pointer'}}>
-                <img src="/assets/add-addons.svg" alt="" style={{width:'26.916px',height:'26.916px',filter:'invert(28%) sepia(99%) saturate(1234%) hue-rotate(199deg) brightness(96%) contrast(94%)'}} />
-                <span style={{color:'#1967d2',fontSize:'19px',fontFamily:"'Google Sans','Arimo',sans-serif"}}>Add custom time</span>
+                {addingCustomTime && (
+                  <div style={{display:'flex',gap:'48px',alignItems:'flex-start'}}>
+                    <div style={{display:'flex',flexDirection:'column',gap:'10px',width:'250px',flexShrink:0}}>
+                      <div ref={editDateBtnRef}
+                        onClick={e => {
+                          e.stopPropagation()
+                          if (editDateOpen) { setEditDateOpen(false); return }
+                          if (editDateBtnRef.current) {
+                            const r = editDateBtnRef.current.getBoundingClientRect()
+                            setEditDatePos({left:r.left, top:r.bottom+6})
+                          }
+                          setEditDateOpen(true); setEditStartOpen(false); setEditEndOpen(false)
+                        }}
+                        style={{background:'#dee3ea',height:'39px',borderRadius:'5px',
+                          display:'flex',alignItems:'center',paddingLeft:'10px',paddingRight:'45px',
+                          cursor:'pointer',boxSizing:'border-box'}}>
+                        <span style={{fontSize:'18px',color:'#202124',fontFamily:"'Google Sans','Arimo',sans-serif",whiteSpace:'nowrap',lineHeight:'1.22'}}>
+                          {editDate.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}
+                        </span>
+                      </div>
+                      <div style={{display:'flex',gap:'3px',alignItems:'center'}}>
+                        <div ref={editStartBtnRef}
+                          onClick={e => {
+                            e.stopPropagation()
+                            if (editStartOpen) { setEditStartOpen(false); return }
+                            if (editStartBtnRef.current) {
+                              const r = editStartBtnRef.current.getBoundingClientRect()
+                              setEditStartPos({left:r.left, top:r.bottom+4})
+                            }
+                            setEditStartOpen(true); setEditDateOpen(false); setEditEndOpen(false)
+                          }}
+                          style={{background:'#dee3ea',height:'39px',width:'108px',borderRadius:'5px',
+                            display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer'}}>
+                          <span style={{fontSize:'20px',color:'#202124',fontFamily:"'Google Sans','Arimo',sans-serif",whiteSpace:'nowrap'}}>{editStartTime}</span>
+                        </div>
+                        <span style={{fontSize:'20px',color:'#202124',fontFamily:"'Google Sans','Arimo',sans-serif"}}>-</span>
+                        <div ref={editEndBtnRef}
+                          onClick={e => {
+                            e.stopPropagation()
+                            if (editEndOpen) { setEditEndOpen(false); return }
+                            if (editEndBtnRef.current) {
+                              const r = editEndBtnRef.current.getBoundingClientRect()
+                              setEditEndPos({left:r.left, top:r.bottom+4})
+                            }
+                            setEditEndOpen(true); setEditDateOpen(false); setEditStartOpen(false)
+                          }}
+                          style={{background:'#dee3ea',height:'39px',width:'108px',borderRadius:'5px',
+                            display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer'}}>
+                          <span style={{fontSize:'20px',color:'#202124',fontFamily:"'Google Sans','Arimo',sans-serif",whiteSpace:'nowrap'}}>{editEndTime}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{display:'flex',flexDirection:'column',gap:'8px',alignItems:'flex-start',flexShrink:0,marginTop:'10px'}}>
+                      <span
+                        onMouseDown={e => {
+                          e.stopPropagation()
+                          const newDate = editDate.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})
+                          const newTime = `${editStartTime.replace(/(am|pm)$/i,'')} – ${editEndTime}`
+                          setSavedPoll(prev => ({
+                            ...prev,
+                            options: [...prev.options, {
+                              date: newDate,
+                              time: newTime,
+                              avail: 0,
+                              total: prev.options[0]?.total || 4,
+                              n: 0,
+                            }]
+                          }))
+                          setAddingCustomTime(false)
+                          setEditDateOpen(false); setEditStartOpen(false); setEditEndOpen(false)
+                        }}
+                        style={{color:'#1a73e8',fontSize:'20px',fontFamily:"'Google Sans','Arimo',sans-serif",cursor:'pointer',whiteSpace:'nowrap'}}>
+                        Save
+                      </span>
+                      <span
+                        onMouseDown={e => { e.stopPropagation(); setAddingCustomTime(false); setEditDateOpen(false); setEditStartOpen(false); setEditEndOpen(false) }}
+                        style={{color:'#5f6368',fontSize:'18px',fontFamily:"'Google Sans','Arimo',sans-serif",cursor:'pointer',whiteSpace:'nowrap'}}>
+                        Cancel
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {/* Add custom time button */}
+                <div
+                  onClick={() => {
+                    if (addingCustomTime) return
+                    setEditDate(new Date(2026,10,9))
+                    setEditStartTime('12:00pm')
+                    setEditEndTime('1:00pm')
+                    setEditingOptionIdx(null)
+                    setEditDateOpen(false); setEditStartOpen(false); setEditEndOpen(false)
+                    setAddingCustomTime(true)
+                  }}
+                  style={{display:'flex',gap:'8px',alignItems:'center',cursor: addingCustomTime ? 'default' : 'pointer',opacity: addingCustomTime ? 0.4 : 1}}>
+                  <img src="/assets/add-addons.svg" alt="" style={{width:'26.916px',height:'26.916px',filter:'invert(28%) sepia(99%) saturate(1234%) hue-rotate(199deg) brightness(96%) contrast(94%)'}} />
+                  <span style={{color:'#1967d2',fontSize:'19px',fontFamily:"'Google Sans','Arimo',sans-serif"}}>Add custom time</span>
+                </div>
               </div>
               {/* Actions */}
               <div style={{position:'absolute',left:'200px',top:'784px',width:'260px',height:'75px'}}>
